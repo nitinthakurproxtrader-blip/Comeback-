@@ -1,0 +1,102 @@
+<script>
+const B_POOL=[5,6,7,8,9];
+const S_POOL=[0,1,2,3,4];
+
+let currentOpposites=[];
+
+window.onload=()=>runLogic();
+
+async function runLogic(){
+setInterval(async()=>{
+try{
+const res=await fetch("https://draw.ar-lottery01.com/WinGo/WinGo_1M/GetHistoryIssuePage.json");
+const json=await res.json();
+const latest=json.data.list[0];
+
+// 🔥 STEP 1: last 10 numbers
+const last10 = json.data.list.slice(0,10).map(x=>parseInt(x.number));
+
+// 🔥 STEP 2: weighted trend analysis
+let score = 0;
+last10.forEach((num,i)=>{
+let weight = 10 - i; // latest = ज्यादा importance
+score += (num >= 5 ? 1 : -1) * weight;
+});
+
+// 🔥 STEP 3: streak check (last continuous trend)
+let streakType = last10[0] >=5 ? "BIG":"SMALL";
+let streakCount = 0;
+
+for(let n of last10){
+if((n>=5 && streakType==="BIG") || (n<5 && streakType==="SMALL")){
+streakCount++;
+}else break;
+}
+
+// 🔥 STEP 4: final prediction logic
+let nextPred;
+if(streakCount >= 3){
+nextPred = streakType; // trend continue
+}else{
+nextPred = score > 0 ? "BIG" : "SMALL";
+}
+
+// 🔥 STEP 5: strongest 2 numbers (frequency based)
+let pool = nextPred==="BIG" ? B_POOL : S_POOL;
+
+let freq = {};
+pool.forEach(n=>freq[n]=0);
+
+last10.forEach(n=>{
+if(pool.includes(n)){
+freq[n]++;
+}
+});
+
+// sort by frequency
+let sorted = Object.keys(freq)
+.sort((a,b)=>freq[b]-freq[a]);
+
+currentOpposites = sorted.slice(0,2).map(Number);
+
+// 🔥 UI UPDATE
+if(window.lastId!==latest.issueNumber){
+
+const num=parseInt(latest.number);
+const size=num>=5?"BIG":"SMALL";
+
+let lastPred=window.savedPrediction||nextPred;
+let lastOpps=window.savedOpps||[];
+
+if(window.lastId){
+const win=(lastPred===size)||lastOpps.includes(num);
+
+document.getElementById("logs").innerHTML=
+`<tr>
+<td>${latest.issueNumber.slice(-3)}</td>
+<td>${lastPred}</td>
+<td>${num}</td>
+<td class="${win?'win':'loss'}">${win?'WIN 🐯':'LOSS 🖤'}</td>
+</tr>`+document.getElementById("logs").innerHTML;
+}
+
+window.lastId=latest.issueNumber;
+window.savedPrediction=nextPred;
+window.savedOpps=currentOpposites;
+}
+
+// next period
+document.getElementById("pID").innerText =
+"PERIOD: "+(BigInt(latest.issueNumber)+1n);
+
+// result
+document.getElementById("pRes").innerText = nextPred;
+
+// numbers
+document.getElementById("pOpps").innerText =
+"STRONG NUMS: "+currentOpposites.join(", ");
+
+}catch(e){}
+},3000);
+}
+</script>
